@@ -597,6 +597,12 @@ void AyuSettings::setSaveForBots(bool val) {
 	save();
 }
 
+void AyuSettings::setExcludeBotsInGroups(bool val) {
+	if (_excludeBotsInGroups.current() == val) return;
+	_excludeBotsInGroups = val;
+	save();
+}
+
 void AyuSettings::setFiltersEnabled(bool val) {
 	if (_filtersEnabled.current() == val) return;
 	_filtersEnabled = val;
@@ -1158,6 +1164,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"saveDeletedMessages", s._saveDeletedMessages.current()},
 		{"saveMessagesHistory", s._saveMessagesHistory.current()},
 		{"saveForBots", s._saveForBots.current()},
+		{"excludeBotsInGroups", s._excludeBotsInGroups.current()},
 		{"shadowBanIds", s._shadowBanIds},
 		{"filtersEnabled", s._filtersEnabled.current()},
 		{"filtersEnabledInChats", s._filtersEnabledInChats.current()},
@@ -1274,6 +1281,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._saveDeletedMessages = ValueOr(j, "saveDeletedMessages", defaults._saveDeletedMessages.current());
 	s._saveMessagesHistory = ValueOr(j, "saveMessagesHistory", defaults._saveMessagesHistory.current());
 	s._saveForBots = ValueOr(j, "saveForBots", defaults._saveForBots.current());
+	s._excludeBotsInGroups = ValueOr(j, "excludeBotsInGroups", defaults._excludeBotsInGroups.current());
 	s._shadowBanIds = ValueOr(j, "shadowBanIds", defaults._shadowBanIds);
 	s._filtersEnabled = ValueOr(j, "filtersEnabled", defaults._filtersEnabled.current());
 	s._filtersEnabledInChats = ValueOr(j, "filtersEnabledInChats", defaults._filtersEnabledInChats.current());
