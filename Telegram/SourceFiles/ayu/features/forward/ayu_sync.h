@@ -49,7 +49,7 @@ qint64 fileSize(const QString &path);
 	not_null<Main::Session*> session,
 	const std::vector<MediaToLoad> &media,
 	const Fn<bool()> &cancelled);
-void sendMessageSync(
+bool sendMessageSync(
 	not_null<Main::Session*> session,
 	Api::MessageToSend &&message);
 
