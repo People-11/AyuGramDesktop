@@ -13,6 +13,8 @@
 #include "ayu/ui/settings/settings_ayu_utils.h"
 #include "ayu/ui/settings/settings_main.h"
 #include "ayu/ayu_settings.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
 #include "ui/wrap/vertical_layout.h"
@@ -118,6 +120,18 @@ void BuildGroupsAndChannels(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.setter = [](int index) {
 			AyuSettings::getInstance().setChannelBottomButton(
 				kBottomButtons[index]);
+		},
+	});
+
+	ayu.addToggle({
+		.id = u"ayu/pullToNextChannel"_q,
+		.title = tr::lng_settings_pull_to_next_channel(),
+		.getter = [] {
+			return Core::App().settings().pullToNextChannel();
+		},
+		.setter = [](bool enabled) {
+			Core::App().settings().setPullToNextChannel(enabled);
+			Core::App().saveSettingsDelayed();
 		},
 	});
 
