@@ -96,6 +96,7 @@ environment = {
     'THIRDPARTY_DIR': thirdPartyDir,
     'PATH_PREFIX': pathPrefix,
     'CMAKE_GENERATOR': 'Ninja Multi-Config',
+    'CMAKE_CONFIGURATION_TYPES': 'Debug;Release;MinSizeRel;RelWithDebInfo',
 }
 if (win32):
     environment.update({
@@ -622,7 +623,7 @@ win:
 winarm:
     SET "ToolsetProp=/property:PlatformToolset=v145"
 win:
-    msbuild -m LzmaLib.sln /property:Configuration=Debug /property:Platform="$X8664" %ToolsetProp%
+    msbuild -m LzmaLib.sln /property:Configuration=Release /property:Platform="$X8664" %ToolsetProp%
 release:
     msbuild -m LzmaLib.sln /property:Configuration=Release /property:Platform="$X8664" %ToolsetProp%
 """)
@@ -653,7 +654,7 @@ win:
         -DZLIB_BUILD_MINIZIP=ON ^
         -DZLIB_MINIZIP_BUILD_SHARED=OFF ^
         -DZLIB_MINIZIP_BUILD_TESTING=OFF
-    cmake --build . --config Debug
+    cmake --build . --config MinSizeRel --parallel
 release:
     cmake --build . --config Release
 mac:
@@ -686,7 +687,7 @@ win:
         -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ^
         -DWITH_JPEG8=ON ^
         -DPNG_SUPPORTED=OFF
-    cmake --build . --config Debug
+    cmake --build . --config MinSizeRel --parallel
 release:
     cmake --build . --config Release
 mac:
@@ -786,8 +787,8 @@ winarm:
         -DOPUS_PRESUME_NEON=ON ^
 win:
         -DOPUS_DRED=ON
-    cmake --build out --config Debug
-    cmake --build out --config Release
+    cmake --build out --config MinSizeRel --parallel
+    cmake --build out --config Release --parallel
     cmake --install out --config Release
 mac:
     CFLAGS="$UNGUARDED -DUSE_WEIGHTS_FILE" CPPFLAGS="$UNGUARDED" cmake -B build . \\
@@ -807,14 +808,14 @@ stage('rnnoise', """
     cd out
 win:
     cmake .. -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded$<$<CONFIG:Debug>:Debug>"
-    cmake --build . --config Debug
+    cmake --build . --config MinSizeRel --parallel
 release:
     cmake --build . --config Release
 !win:
     mkdir Debug
     cd Debug
     cmake ../.. \\
-        -D CMAKE_BUILD_TYPE=Debug \\
+        -D CMAKE_BUILD_TYPE=MinSizeRel \\
         -D CMAKE_OSX_ARCHITECTURES="x86_64;arm64"
     cmake --build .
 release:
@@ -891,7 +892,7 @@ win:
 
 depends:python/Scripts/activate.bat
     %THIRDPARTY_DIR%\\python\\Scripts\\activate.bat
-    meson setup --cross-file %FILE% --prefix %LIBS_DIR%/local --default-library=static --buildtype=debug -Denable_tools=false -Denable_tests=false %DAV1D_ASM_DISABLE% -Db_vscrt=mtd builddir-debug
+    meson setup --cross-file %FILE% --prefix %LIBS_DIR%/local --default-library=static --buildtype=minsize -Denable_tools=false -Denable_tests=false %DAV1D_ASM_DISABLE% -Db_vscrt=mt builddir-debug
     meson compile -C builddir-debug
     meson install -C builddir-debug
 release:
@@ -951,7 +952,7 @@ win:
 
 depends:python/Scripts/activate.bat
     %THIRDPARTY_DIR%\\python\\Scripts\\activate.bat
-    meson setup --cross-file %FILE% --prefix %LIBS_DIR%/local --default-library=static --buildtype=debug -Db_vscrt=mtd builddir-debug
+    meson setup --cross-file %FILE% --prefix %LIBS_DIR%/local --default-library=static --buildtype=minsize -Db_vscrt=mt builddir-debug
     meson compile -C builddir-debug
     meson install -C builddir-debug
 release:
@@ -996,8 +997,8 @@ win:
         -DAVIF_ENABLE_WERROR=OFF ^
         -DAVIF_CODEC_DAV1D=SYSTEM ^
         -DAVIF_LIBYUV=OFF
-    cmake --build . --config Debug
-    cmake --install . --config Debug
+    cmake --build . --config MinSizeRel --parallel
+    cmake --install . --config MinSizeRel
 release:
     cmake --build . --config Release
     cmake --install . --config Release
@@ -1017,7 +1018,7 @@ stage('libwebp', """
     git clone -b v1.6.0 https://github.com/webmproject/libwebp.git
     cd libwebp
 win:
-    nmake /f Makefile.vc CFG=debug-static OBJDIR=out RTLIBCFG=static all
+    nmake /f Makefile.vc CFG=release-static OBJDIR=out RTLIBCFG=static all
     nmake /f Makefile.vc CFG=release-static OBJDIR=out RTLIBCFG=static all
     copy out\\release-static\\$X8664\\lib\\libwebp.lib out\\release-static\\$X8664\\lib\\webp.lib
     copy out\\release-static\\$X8664\\lib\\libwebpdemux.lib out\\release-static\\$X8664\\lib\\webpdemux.lib
@@ -1086,8 +1087,8 @@ win:
         -DCMAKE_C_FLAGS="/DJXL_STATIC_DEFINE /DJXL_THREADS_STATIC_DEFINE /DJXL_CMS_STATIC_DEFINE" ^
         -DCMAKE_CXX_FLAGS="/DJXL_STATIC_DEFINE /DJXL_THREADS_STATIC_DEFINE /DJXL_CMS_STATIC_DEFINE" ^
         %cmake_defines%
-    cmake --build . --config Debug
-    cmake --install . --config Debug
+    cmake --build . --config MinSizeRel --parallel
+    cmake --install . --config MinSizeRel
 release:
     cmake --build . --config Release
     cmake --install . --config Release
@@ -1168,7 +1169,7 @@ stage('liblcms2', """
 win:
 depends:python/Scripts/activate.bat
     %THIRDPARTY_DIR%\\python\\Scripts\\activate.bat
-    meson setup --default-library=static --buildtype=debug -Db_vscrt=mtd out/Debug
+    meson setup --default-library=static --buildtype=minsize -Db_vscrt=mt out/Debug
     meson compile -C out/Debug
     meson setup --default-library=static --buildtype=release -Db_vscrt=mt out/Release
     meson compile -C out/Release
@@ -1412,9 +1413,10 @@ win:
         -DCMAKE_DISABLE_FIND_PACKAGE_TIFF=TRUE ^
         -DCMAKE_DISABLE_FIND_PACKAGE_JPEG=TRUE ^
         -DCMAKE_DISABLE_FIND_PACKAGE_PNG=TRUE ^
+        -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=TRUE ^
         -DWITH_EXAMPLES=OFF
-    cmake --build . --config Debug
-    cmake --install . --config Debug
+    cmake --build . --config MinSizeRel --parallel
+    cmake --install . --config MinSizeRel
 release:
     cmake --build . --config Release
     cmake --install . --config Release
@@ -1458,7 +1460,7 @@ win:
         -D ALSOFT_UTILS=OFF ^
         -D ALSOFT_EXAMPLES=OFF ^
         -D ALSOFT_TESTS=OFF
-    cmake --build build --config Debug
+    cmake --build build --config MinSizeRel --parallel
 release:
     cmake --build build --config RelWithDebInfo
 mac:
@@ -1539,7 +1541,7 @@ depends:python/Scripts/activate.bat
     cd src\\client\\windows
     gyp --no-circular-check breakpad_client.gyp --format=ninja
     cd ..\\..
-    ninja -C out/Debug%FolderPostfix% common crash_generation_client exception_handler
+    ninja -C out/Release%FolderPostfix% common crash_generation_client exception_handler
 release:
     ninja -C out/Release%FolderPostfix% common crash_generation_client exception_handler
     cd tools\\windows\\dump_syms
@@ -1569,7 +1571,7 @@ mac:
     mkdir Debug.x86_64
     cd Debug.x86_64
     cmake \
-        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_BUILD_TYPE=MinSizeRel \
         -DCMAKE_OSX_ARCHITECTURES=x86_64 \
         -DCRASHPAD_SPECIAL_TARGET=$SPECIAL_TARGET \
         -DCRASHPAD_ZLIB_INCLUDE_PATH=$ZLIB_PATH \
@@ -1579,7 +1581,7 @@ mac:
     mkdir Debug.arm64
     cd Debug.arm64
     cmake \
-        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_BUILD_TYPE=MinSizeRel \
         -DCMAKE_OSX_ARCHITECTURES=arm64 \
         -DCRASHPAD_SPECIAL_TARGET=$SPECIAL_TARGET \
         -DCRASHPAD_ZLIB_INCLUDE_PATH=$ZLIB_PATH \
@@ -1633,7 +1635,7 @@ win32_win64:
     cmake -B out ^
         -DTG_ANGLE_SPECIAL_TARGET=%SPECIAL_TARGET% ^
         -DTG_ANGLE_ZLIB_INCLUDE_PATH=%LIBS_DIR%/zlib
-    cmake --build out --config Debug
+    cmake --build out --config MinSizeRel
 release:
     cmake --build out --config Release
 """)
@@ -1727,7 +1729,9 @@ win:
     SET CONFIGURATIONS=-debug
     SET ASSERTS=
 release:
-    SET CONFIGURATIONS=-debug-and-release
+    # Only release libraries are ever linked, see qt_lib_suffix in
+    # cmake/external/qt/CMakeLists.txt, and a debug Qt doubles the build.
+    SET CONFIGURATIONS=-release
 win_asserts:
     SET ASSERTS=-force-asserts
 win:
@@ -1739,7 +1743,6 @@ win:
     configure -prefix "%LIBS_DIR%\\Qt-%QT%" ^
         %CONFIGURATIONS% ^
         %ASSERTS% ^
-        -force-debug-info ^
         -opensource ^
         -confirm-license ^
         -static ^
@@ -1766,11 +1769,11 @@ win32_win64:
 win:
         -D JPEG_FOUND=1 ^
         -D JPEG_INCLUDE_DIR="%MOZJPEG_DIR%" ^
-        -D JPEG_LIBRARY_DEBUG="%MOZJPEG_DIR%\\Debug\\jpeg-static.lib" ^
+        -D JPEG_LIBRARY_DEBUG="%MOZJPEG_DIR%\\MinSizeRel\\jpeg-static.lib" ^
         -D JPEG_LIBRARY_RELEASE="%MOZJPEG_DIR%\\Release\\jpeg-static.lib" ^
         -D ZLIB_FOUND=1 ^
         -D ZLIB_INCLUDE_DIR="%ZLIB_LIBS_DIR%" ^
-        -D ZLIB_LIBRARY_DEBUG="%ZLIB_LIBS_DIR%\\Debug\\libzsd.lib" ^
+        -D ZLIB_LIBRARY_DEBUG="%ZLIB_LIBS_DIR%\\MinSizeRel\\libzs.lib" ^
         -D ZLIB_LIBRARY_RELEASE="%ZLIB_LIBS_DIR%\\Release\\libzs.lib" ^
         -D WebP_INCLUDE_DIR="%WEBP_DIR%\\src" ^
         -D WebP_demux_INCLUDE_DIR="%WEBP_DIR%\\src" ^
@@ -1782,9 +1785,7 @@ win:
         -D LCMS2_INCLUDE_DIR="%LCMS2_DIR%\\include" ^
         -D LCMS2_LIBRARIES="%LCMS2_DIR%\\out\\Release\\src\\liblcms2.a"
 
-    cmake --build . --config Debug
-    cmake --install . --config Debug
-    cmake --build .
+    cmake --build . --parallel
     cmake --install .
 """)
 
@@ -1811,7 +1812,7 @@ win:
         -DTG_OWT_LIBVPX_INCLUDE_PATH=$LIBVPX_PATH \
         -DTG_OWT_OPENH264_INCLUDE_PATH=$OPENH264_PATH \
         -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH
-    cmake --build out --config Debug
+    cmake --build out --config MinSizeRel
 release:
     cmake --build out --config Release
 mac:
@@ -1825,7 +1826,7 @@ mac:
     mkdir Debug.x86_64
     cd Debug.x86_64
     cmake \
-        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_BUILD_TYPE=MinSizeRel \
         -DCMAKE_OSX_ARCHITECTURES=x86_64 \
         -DTG_OWT_BUILD_AUDIO_BACKENDS=OFF \
         -DTG_OWT_SPECIAL_TARGET=$SPECIAL_TARGET \
@@ -1840,7 +1841,7 @@ mac:
     mkdir Debug.arm64
     cd Debug.arm64
     cmake \
-        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_BUILD_TYPE=MinSizeRel \
         -DCMAKE_OSX_ARCHITECTURES=arm64 \
         -DTG_OWT_BUILD_AUDIO_BACKENDS=OFF \
         -DTG_OWT_SPECIAL_TARGET=$SPECIAL_TARGET \
@@ -1903,21 +1904,21 @@ win:
     cmake ^
         -DOPENSSL_FOUND=1 ^
         -DOPENSSL_INCLUDE_DIR=%OPENSSL_DIR%\\include ^
-        -DOPENSSL_CRYPTO_LIBRARY="%OPENSSL_LIBS_DIR%.dbg\\libcrypto.lib" ^
+        -DOPENSSL_CRYPTO_LIBRARY="%OPENSSL_LIBS_DIR%\\libcrypto.lib" ^
         -DZLIB_FOUND=1 ^
         -DZLIB_INCLUDE_DIR=%ZLIB_LIBS_DIR% ^
-        -DZLIB_LIBRARIES="%ZLIB_LIBS_DIR%\\Debug\\libzsd.lib" ^
-        -DCMAKE_CONFIGURATION_TYPES=Debug ^
+        -DZLIB_LIBRARIES="%ZLIB_LIBS_DIR%\\MinSizeRel\\libzs.lib" ^
+        -DCMAKE_CONFIGURATION_TYPES=MinSizeRel ^
         -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded$<$<CONFIG:Debug>:Debug>" ^
         -DCMAKE_POLICY_DEFAULT_CMP0091=NEW ^
         -DCMAKE_C_FLAGS="/DZLIB_WINAPI" ^
         -DCMAKE_CXX_FLAGS="/DZLIB_WINAPI" ^
-        -DCMAKE_EXE_LINKER_FLAGS="/SAFESEH:NO Ws2_32.lib Gdi32.lib Advapi32.lib Crypt32.lib User32.lib %OPENSSL_LIBS_DIR%.dbg\\libssl.lib" ^
-        -DCMAKE_SHARED_LINKER_FLAGS="/SAFESEH:NO Ws2_32.lib Gdi32.lib Advapi32.lib Crypt32.lib User32.lib %OPENSSL_LIBS_DIR%.dbg\\libssl.lib" ^
+        -DCMAKE_EXE_LINKER_FLAGS="/SAFESEH:NO Ws2_32.lib Gdi32.lib Advapi32.lib Crypt32.lib User32.lib %OPENSSL_LIBS_DIR%\\libssl.lib" ^
+        -DCMAKE_SHARED_LINKER_FLAGS="/SAFESEH:NO Ws2_32.lib Gdi32.lib Advapi32.lib Crypt32.lib User32.lib %OPENSSL_LIBS_DIR%\\libssl.lib" ^
         -DTD_ENABLE_MULTI_PROCESSOR_COMPILATION=ON ^
         -DTD_E2E_ONLY=ON ^
         ../..
-    cmake --build . --config Debug
+    cmake --build . --config MinSizeRel
 release:
     cd ..
     mkdir Release
@@ -1960,7 +1961,7 @@ mac:
         cd ../..
     }
 
-    buildTd Debug
+    buildTd MinSizeRel
 release:
     buildTd Release
 """)
@@ -2083,6 +2084,7 @@ win:
     echo pub use ::tmath_c;>> src\\lib.rs
     echo pub use ::tmarkdown_c;>> src\\lib.rs
     cargo add --path ..\\tlottie --features c-api
+    copy /Y ..\\wallet-engine\\Cargo.lock Cargo.lock
     cargo add --path ..\\wallet-engine
     cargo add --path ..\\tinyasr --features c-api
     cargo add --path ..\\tinylid --features c-api
