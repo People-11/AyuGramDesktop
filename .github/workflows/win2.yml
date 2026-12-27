@@ -181,6 +181,7 @@ jobs:
       REPO_NAME: ${{ github.event.repository.name }}
       BUILD_PARALLEL_JOBS: "2"
       DEBUG_SYMBOLS: "OFF"
+      SCROLL_PROBE: "OFF"
       TDESKTOP_BUILD_ARCH: x64
       TDESKTOP_BUILD_API: ${{ github.ref == 'refs/heads/nightly' && '-D TDESKTOP_API_ID=611335 -D TDESKTOP_API_HASH=d524b414d21f4d37f08684c1df41ac9c' || '-D TDESKTOP_API_TEST=ON' }}
 
@@ -331,6 +332,7 @@ jobs:
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON ^
           -D DESKTOP_APP_ENABLE_LTO=OFF ^
+          -D AYU_SCROLL_PROBE=%SCROLL_PROBE% ^
           -D "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=${{ env.DEBUG_SYMBOLS == 'ON' && 'Embedded' || '' }}"
 
           cmake --build ..\out --config Release --target Telegram --parallel %BUILD_PARALLEL_JOBS% || ^

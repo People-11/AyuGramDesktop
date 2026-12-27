@@ -43,6 +43,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QSessionManager>
 #include <QtGui/QScreen>
 
+// AyuGram includes
+#ifdef AYU_SCROLL_PROBE
+#include "ayu/features/scroll_probe/scroll_probe.h"
+#endif // AYU_SCROLL_PROBE
+
+
 namespace Core {
 namespace {
 
@@ -121,6 +127,9 @@ Sandbox::Sandbox(int &argc, char **argv)
 #ifdef Q_OS_MACOS
 	Platform::CreateGlobalMenu();
 #endif // Q_OS_MACOS
+#ifdef AYU_SCROLL_PROBE
+	AyuFeatures::ScrollProbe::Start();
+#endif // AYU_SCROLL_PROBE
 }
 
 int Sandbox::start() {
@@ -355,6 +364,9 @@ void Sandbox::setupScreenScale() {
 }
 
 Sandbox::~Sandbox() {
+#ifdef AYU_SCROLL_PROBE
+	AyuFeatures::ScrollProbe::Stop();
+#endif // AYU_SCROLL_PROBE
 #ifdef Q_OS_MACOS
 	Platform::DestroyGlobalMenu();
 #endif // Q_OS_MACOS
@@ -789,6 +801,9 @@ bool Sandbox::notify(QObject *receiver, QEvent *e) {
 	if (QThread::currentThreadId() != _mainThreadId) {
 		return QApplication::notify(receiver, e);
 	}
+#ifdef AYU_SCROLL_PROBE
+	const auto probe = AyuFeatures::ScrollProbe::Scope(receiver, e);
+#endif // AYU_SCROLL_PROBE
 	if (e->type() == QEvent::ApplicationDeactivate
 		&& Test::KeepPopupsOnDeactivate()) {
 		return true;

@@ -3477,6 +3477,15 @@ if (MSVC)
     endif()
 endif()
 
+if (WIN32 AND AYU_SCROLL_PROBE)
+    nice_target_sources(Telegram ${src_loc}
+    PRIVATE
+        ayu/features/scroll_probe/scroll_probe.cpp
+        ayu/features/scroll_probe/scroll_probe.h
+    )
+    target_compile_definitions(Telegram PRIVATE AYU_SCROLL_PROBE)
+endif()
+
 if (WIN32 AND DESKTOP_APP_WIN7_PROBE)
     nice_target_sources(Telegram ${src_loc}
     PRIVATE
