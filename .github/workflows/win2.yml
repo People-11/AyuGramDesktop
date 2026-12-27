@@ -82,6 +82,7 @@ jobs:
           cd "$TBUILD/$REPO_NAME"
           sha256sum \
             Telegram/build/prepare/prepare.py \
+            Telegram/build/prepare/qt/*.diff \
             Telegram/build/prepare/win.bat \
             Telegram/build/qt_version.py \
             cmake/external/angle/qt.cmake > "$RUNNER_TEMP/libraries-cache-key.txt"

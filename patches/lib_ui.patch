@@ -1,3 +1,97 @@
+diff --git a/ui/effects/animations.cpp b/ui/effects/animations.cpp
+index bb268d6..d65792e 100644
+--- a/ui/effects/animations.cpp
++++ b/ui/effects/animations.cpp
+@@ -11,6 +11,10 @@
+ #include "styles/style_basic.h"
+ 
+ #include <QtCore/QPointer>
++#ifdef Q_OS_WIN
++#include <QtGui/QGuiApplication>
++#include <QtGui/QWindow>
++#endif // Q_OS_WIN
+ 
+ #include <crl/crl_on_main.h>
+ #include <crl/crl.h>
+@@ -29,6 +33,23 @@ constexpr auto kIgnoreUpdatesTimeout = crl::time(4);
+ Manager *ManagerInstance = nullptr;
+ bool ScheduleWithInvokeQueued = false;
+ 
++#ifdef Q_OS_WIN
++constexpr auto kFrameTimeout = crl::time(100);
++
++// Our Qt patch delivers the update request of a window on its vblank.
++// shortcut: one window paces all, use each own if refresh rates differ.
++[[nodiscard]] bool RequestFrame() {
++	for (const auto window : QGuiApplication::topLevelWindows()) {
++		if (window->isExposed()
++			&& window->surfaceType() == QSurface::Direct3DSurface) {
++			window->requestUpdate();
++			return true;
++		}
++	}
++	return false;
++}
++#endif // Q_OS_WIN
++
+ } // namespace
+ 
+ void Basic::start() {
+@@ -78,7 +99,8 @@ Manager::Manager() {
+ 
+ 	crl::on_main_update_requests(
+ 	) | rpl::filter([=] {
+-		return (_lastUpdateTime + kIgnoreUpdatesTimeout < crl::now());
++		return _frameRequested
++			|| (_lastUpdateTime + kIgnoreUpdatesTimeout < crl::now());
+ 	}) | rpl::on_next([=] {
+ 		update();
+ 	}, _lifetime);
+@@ -126,6 +148,7 @@ void Manager::update() {
+ 	if (_active.empty() || _updating || _scheduled) {
+ 		return;
+ 	}
++	_frameRequested = false;
+ 	const auto now = crl::now();
+ 	if (_forceImmediateUpdate) {
+ 		_forceImmediateUpdate = false;
+@@ -183,6 +206,11 @@ void Manager::schedule() {
+ 		if (_forceImmediateUpdate) {
+ 			_forceImmediateUpdate = false;
+ 			updateQueued();
++#ifdef Q_OS_WIN
++		} else if (RequestFrame()) {
++			_frameRequested = true;
++			_timerId = startTimer(kFrameTimeout); // The window may be gone.
++#endif // Q_OS_WIN
+ 		} else {
+ 			const auto next = _lastUpdateTime + kAnimationTick;
+ 			const auto now = crl::now();
+diff --git a/ui/effects/animations.h b/ui/effects/animations.h
+index 320d22d..8bfe707 100644
+--- a/ui/effects/animations.h
++++ b/ui/effects/animations.h
+@@ -233,6 +233,7 @@ private:
+ 	bool _removedWhileUpdating = false;
+ 	bool _scheduled = false;
+ 	bool _forceImmediateUpdate = false;
++	bool _frameRequested = false;
+ 	std::vector<ActiveBasicPointer> _active;
+ 	std::vector<ActiveBasicPointer> _starting;
+ 	rpl::lifetime _lifetime;
+diff --git a/ui/rp_widget.cpp b/ui/rp_widget.cpp
+index 485dce3..d7b5718 100644
+--- a/ui/rp_widget.cpp
++++ b/ui/rp_widget.cpp
+@@ -357,7 +357,7 @@ RpWidget::RpWidget(QWidget *parent)
+ : RpWidgetBase<QWidget>(parent) {
+ 	[[maybe_unused]] static const auto Once = [] {
+ 		auto format = QSurfaceFormat::defaultFormat();
+-		if (!::Platform::MetalSupported()) {
++		if (!::Platform::MetalSupported() && !::Platform::IsWindows()) {
+ 			format.setSwapInterval(0);
+ 		}
+ #ifdef DESKTOP_APP_USE_ANGLE
 diff --git a/ui/widgets/elastic_scroll.cpp b/ui/widgets/elastic_scroll.cpp
 index f72ffc5..f6b6068 100644
 --- a/ui/widgets/elastic_scroll.cpp

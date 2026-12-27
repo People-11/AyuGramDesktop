@@ -1644,6 +1644,8 @@ qtAngleCmake = os.path.realpath(os.path.join(
     scriptPath, '../../../cmake/external/angle/qt.cmake')).replace('\\', '/')
 # checkouts share Libraries, so the cache key gets the content, not the path
 modifiedEnv['QT_ANGLE_CMAKE'] = qtAngleCmake
+modifiedEnv['QT_OWN_PATCHES'] = os.path.join(scriptPath, 'qt')
+qtOwnPatches = sorted(glob.glob(os.path.join(scriptPath, 'qt', '*.diff')))
 branch = 'v$QT' + ('-lts-lgpl' if qt.startswith('6.2.') else '')
 stage('qt_' + qt, """
     git clone -b """ + branch + """ https://github.com/qt/qt5.git qt_$QT
@@ -1656,6 +1658,8 @@ depends:qt6_windows7/*.patch
 mac:
 depends:patches/qt6_highsierra/*.patch
 version:""" + computeFileHash(qtAngleCmake) + """
+win:
+version:""" + '.'.join(map(computeFileHash, qtOwnPatches)) + """
 mac:
     if [ -d "../patches/qt6_highsierra" ]; then
         find "$PWD/../patches/qt6_highsierra" -maxdepth 1 -name "*.patch" -print0 | sort -z | xargs -0 git -C qtbase apply -v
@@ -1711,6 +1715,13 @@ win32_win64:
 win:
     for /r %%i in (..\\..\\patches\\qtbase_%QT%\\*) do (
         git apply %%i --ignore-whitespace -v
+        if errorlevel 1 (
+            echo ERROR: Applying patch %%~nxi failed!
+            exit /b 1
+        )
+    )
+    for %%i in ("%QT_OWN_PATCHES%\\*.diff") do (
+        git apply "%%i" --ignore-whitespace -v
         if errorlevel 1 (
             echo ERROR: Applying patch %%~nxi failed!
             exit /b 1

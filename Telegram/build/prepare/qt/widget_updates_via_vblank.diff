@@ -1,0 +1,65 @@
+Subject: [PATCH] paint widgets on the vblank on Windows
+
+Extends 0036-macos-widget-updates-via-display-link.patch to Windows, where
+QWindow::requestUpdate() waits for the vblank of the display of the window.
+Needs a nonzero swap interval, QDxgiVSyncService skips the others.
+
+diff --git a/src/plugins/platforms/windows/qwindowswindow.cpp b/src/plugins/platforms/windows/qwindowswindow.cpp
+index b72857a..75286dc 100644
+--- a/src/plugins/platforms/windows/qwindowswindow.cpp
++++ b/src/plugins/platforms/windows/qwindowswindow.cpp
+@@ -4186,11 +4186,11 @@ void QWindowsWindow::requestUpdate()
+     QWindow *w = window();
+     QDxgiVSyncService *vs = QDxgiVSyncService::instance();
+     if (vs->supportsWindow(w)) {
+-        // The base class's timer-based fallback may still be running from an
+-        // earlier requestUpdate() serviced before DXGI vsync became available.
+-        // Stop it now that DXGI vsync callbacks take over delivery, otherwise
+-        // both mechanisms end up delivering update requests concurrently.
+-        QPlatformWindow::d_ptr->updateTimer.stop();
++        // Patched: widgets paint only from here, so a lost vblank would freeze
++        // the window. The service posts nothing while WaitForVBlank() fails, and
++        // recreates a stale output only from beginFrame(), which needs a paint.
++        // Keep the base class's timer as a slow fallback.
++        QPlatformWindow::d_ptr->updateTimer.start(100, Qt::CoarseTimer, w);
+         if (m_vsyncServiceCallbackId == 0) {
+             m_vsyncServiceCallbackId = vs->registerCallback([this, w](const QDxgiVSyncService::CallbackWindowList &windowList, qint64) {
+                 if (windowList.contains(w)) {
+@@ -4209,7 +4209,10 @@ void QWindowsWindow::requestUpdate()
+                             if (self && self == oldSelf && self->m_vsyncServiceCallbackId == oldCallbackId) {
+                                 // The platform window is still alive
+                                 self->m_vsyncUpdatePending.storeRelease(UpdateState::Ready);
+-                                self->deliverUpdateRequest();
++                                self->QPlatformWindow::d_ptr->updateTimer.stop();
++                                // The fallback timer may have delivered it already.
++                                if (self->hasPendingUpdateRequest())
++                                    self->deliverUpdateRequest();
+                             }
+                         });
+                     }
+diff --git a/src/widgets/kernel/qwidgetrepaintmanager.cpp b/src/widgets/kernel/qwidgetrepaintmanager.cpp
+index 5657c47..e70f874 100644
+--- a/src/widgets/kernel/qwidgetrepaintmanager.cpp
++++ b/src/widgets/kernel/qwidgetrepaintmanager.cpp
+@@ -382,7 +382,7 @@ void QWidgetRepaintManager::sendUpdateRequest(QWidget *widget, UpdateTime update
+         // normal backingstore sync machinery.
+         if (!widget->d_func()->shouldPaintOnScreen())
+             updateRequestSent = true;
+-#ifdef Q_OS_MACOS
++#if defined Q_OS_MACOS || defined Q_OS_WIN
+         // Pace backingstore updates by the platform update request
+         // mechanism (CVDisplayLink), so that frame production is
+         // phase-locked to the display. A posted event ticks on the
+diff --git a/src/widgets/kernel/qwidgetwindow.cpp b/src/widgets/kernel/qwidgetwindow.cpp
+index 1eeb818..c20dbd9 100644
+--- a/src/widgets/kernel/qwidgetwindow.cpp
++++ b/src/widgets/kernel/qwidgetwindow.cpp
+@@ -384,7 +384,7 @@ bool QWidgetWindow::event(QEvent *event)
+         break;
+ 
+     case QEvent::UpdateRequest:
+-#ifdef Q_OS_MACOS
++#if defined Q_OS_MACOS || defined Q_OS_WIN
+         // Update requests routed through the platform window (display
+         // link paced) arrive here instead of at the QWidget. Sync the
+         // dirty state the repaint manager has tracked already, do not

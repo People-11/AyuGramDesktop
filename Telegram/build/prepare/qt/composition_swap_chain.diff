@@ -1,0 +1,48 @@
+Subject: [PATCH] composition swap chain for opaque windows
+
+What desktop-app/patches 17630ab did for Qt 6.12.1, drop this file with that
+update, but keep Present(0) with a nonzero swap interval: the vblank patch
+needs the interval, and Present(1) waited even for one frame per vblank.
+
+diff --git a/src/gui/rhi/qrhid3d11.cpp b/src/gui/rhi/qrhid3d11.cpp
+index 6ad40e9..2d7e26f 100644
+--- a/src/gui/rhi/qrhid3d11.cpp
++++ b/src/gui/rhi/qrhid3d11.cpp
+@@ -5715,13 +5715,14 @@ bool QD3D11SwapChain::createOrResize()
+ 
+     const bool needsAlpha = m_flags.testFlag(SurfaceHasPreMulAlpha)
+                             || m_flags.testFlag(SurfaceHasNonPreMulAlpha);
+-    // Flip model gets promoted by DWM to independent flip where Present blocks
+-    // on vblank, blit (DISCARD) model never does but lacks alpha, stereo and HDR.
++    // Opaque windows too: DWM promotes HWND flip chains to independent flip, where Present blocks.
++    // A layered window never composites through DirectComposition, so that one keeps the blit model.
++    const bool layered = (GetWindowLongPtr(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED) != 0;
+     const bool useLegacyModel = rhiD->useLegacySwapchainModel
+-                                || (!needsAlpha && !stereo && m_format == SDR);
++                                || (layered && !needsAlpha && !stereo && m_format == SDR);
+ 
+-    if (needsAlpha) {
+-        if (!useLegacyModel && rhiD->ensureDirectCompositionDevice()) {
++    {
++        if (!swapChain && !useLegacyModel && rhiD->ensureDirectCompositionDevice()) {
+             if (!dcompTarget) {
+                 hr = rhiD->dcompDevice->CreateTargetForHwnd(hwnd, false, &dcompTarget);
+                 if (FAILED(hr)) {
+@@ -5738,13 +5739,14 @@ bool QD3D11SwapChain::createOrResize()
+             }
+         }
+         // simple consistency check
+-        if (window->requestedFormat().alphaBufferSize() <= 0)
++        if (needsAlpha && window->requestedFormat().alphaBufferSize() <= 0)
+             qWarning("Swapchain says surface has alpha but the window has no alphaBufferSize set. "
+                      "This may lead to problems.");
+     }
+ 
+-    swapInterval = m_flags.testFlag(QRhiSwapChain::NoVSync) ? 0 : 1;
+-    // No ALLOW_TEARING: blit chain cannot tear, flip chain falls back to vsync.
++    // Update requests come on the vblank already, so a composition chain never waits in Present.
++    swapInterval = (m_flags.testFlag(QRhiSwapChain::NoVSync) || dcompVisual) ? 0 : 1;
++    // No ALLOW_TEARING: composition and blit chains do not tear.
+     swapChainFlags = 0;
+ 
+     // maxFrameLatency 0 means no waitable object usage.
