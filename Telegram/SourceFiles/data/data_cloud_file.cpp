@@ -245,6 +245,12 @@ void LoadCloudFile(
 	const auto loadSize = (downloadFrontPartSize > 0)
 		? std::min(downloadFrontPartSize, file.byteSize)
 		: file.byteSize;
+	if (file.loader
+		&& file.loader->decodingImage()
+		&& file.loader->loadSize() < loadSize) {
+		// A finished loader can't grow, deliver what it has and start anew.
+		file.loader->finishImageDecoding();
+	}
 	if (file.loader) {
 		if (fromCloud == LoadFromCloudOrLocal) {
 			file.loader->permitLoadFromCloud();

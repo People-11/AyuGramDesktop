@@ -112,6 +112,11 @@ public:
 	void start();
 	void cancel();
 
+	[[nodiscard]] bool decodingImage() const {
+		return !!_imageDecoding;
+	}
+	void finishImageDecoding();
+
 	[[nodiscard]] bool loadingLocal() const {
 		return (_localStatus == LocalStatus::Loading);
 	}
@@ -140,6 +145,7 @@ protected:
 		Loaded,
 	};
 
+	void decodeImage();
 	void readImage() const;
 
 	bool checkForOpen();
@@ -184,6 +190,7 @@ protected:
 	LocationType _locationType = LocationType();
 
 	base::binary_guard _localLoading;
+	base::binary_guard _imageDecoding;
 	mutable QByteArray _imageFormat;
 	mutable QImage _imageData;
 

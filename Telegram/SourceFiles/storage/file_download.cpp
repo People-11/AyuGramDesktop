@@ -25,6 +25,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace {
 
+constexpr auto kPartialPrefixSize = 8;
+
 [[nodiscard]] QByteArray OwningBytes(const QByteArray &data) {
 	// QByteArray::fromRawData() makes an array whose bytes live outside its
 	// own refcounted block, and every copy of it keeps pointing there, so it
@@ -100,6 +102,16 @@ void FromMemoryLoader::startLoading() {
 	finishWithBytes(_data);
 }
 
+[[nodiscard]] Images::ReadResult ReadLoadedImage(
+		const QByteArray &data,
+		int64 loadSize) {
+	return Images::Read({
+		.content = (loadSize > 0 && loadSize < data.size())
+			? QByteArray::fromRawData(data.data(), loadSize)
+			: data,
+	});
+}
+
 } // namespace
 
 FileLoader::FileLoader(
@@ -169,11 +181,37 @@ QImage FileLoader::imageData() const {
 	return _imageData;
 }
 
+void FileLoader::decodeImage() {
+	crl::async([
+		=,
+		guard = _imageDecoding.make_guard(),
+		data = _data,
+		loadSize = _loadSize
+	]() mutable {
+		auto read = ReadLoadedImage(data, loadSize);
+		crl::on_main(std::move(guard), [
+			=,
+			image = std::move(read.image),
+			format = std::move(read.format)
+		]() mutable {
+			if (!image.isNull()) {
+				_imageData = std::move(image);
+				_imageFormat = std::move(format);
+			}
+			finishImageDecoding();
+		});
+	});
+}
+
+void FileLoader::finishImageDecoding() {
+	_imageDecoding = nullptr;
+	const auto session = _session;
+	_updates.fire_done();
+	session->notifyDownloaderTaskFinished();
+}
+
 void FileLoader::readImage() const {
-	const auto buffer = (_loadSize > 0 && _loadSize < _data.size())
-		? QByteArray::fromRawData(_data.data(), _loadSize)
-		: _data;
-	auto read = Images::Read({ .content = buffer });
+	auto read = ReadLoadedImage(_data, _loadSize);
 	if (!read.image.isNull()) {
 		_imageData = std::move(read.image);
 		_imageFormat = read.format;
@@ -228,7 +266,7 @@ void FileLoader::localLoaded(
 		return;
 	}
 	const auto partial = result.data.startsWith("partial:");
-	constexpr auto kPrefix = 8;
+	constexpr auto kPrefix = kPartialPrefixSize;
 	if (partial	&& result.data.size() < _loadSize + kPrefix) {
 		_localStatus = LocalStatus::NotFound;
 		if (checkForOpen()) {
@@ -276,6 +314,7 @@ bool FileLoader::checkForOpen() {
 
 void FileLoader::loadLocal(const Storage::Cache::Key &key) {
 	const auto readImage = (_locationType != AudioFileLocation);
+	const auto loadSize = _loadSize;
 	auto done = [=, guard = _localLoading.make_guard()](
 			QByteArray &&value,
 			QImage &&image,
@@ -286,6 +325,9 @@ void FileLoader::loadLocal(const Storage::Cache::Key &key) {
 			image = std::move(image),
 			format = std::move(format)
 		]() mutable {
+			if (value.startsWith("partial:") && _loadSize != loadSize) {
+				image = QImage(); // A larger size was requested meanwhile.
+			}
 			localLoaded(
 				StorageImageSaved(std::move(value)),
 				format,
@@ -294,12 +336,21 @@ void FileLoader::loadLocal(const Storage::Cache::Key &key) {
 	};
 	_session->data().cache().get(key, [=, callback = std::move(done)](
 			QByteArray &&value) mutable {
-		if (readImage && !value.startsWith("partial:")) {
+		const auto partial = value.startsWith("partial:");
+		const auto skip = partial ? kPartialPrefixSize : 0;
+		if (readImage && (!partial || value.size() >= loadSize + skip)) {
 			crl::async([
+				=,
 				value = std::move(value),
 				done = std::move(callback)
 			]() mutable {
-				auto read = Images::Read({ .content = value });
+				auto read = partial
+					? ReadLoadedImage(
+						QByteArray::fromRawData(
+							value.constData() + skip,
+							value.size() - skip),
+						loadSize)
+					: Images::Read({ .content = value });
 				if (!read.image.isNull()) {
 					done(
 						std::move(value),
@@ -349,6 +400,7 @@ void FileLoader::cancel(FailureReason fail) {
 
 	cancelHook();
 
+	_imageDecoding = nullptr;
 	_cancelled = true;
 	_finished = true;
 	if (base::take(_fileIsOpen)) {
@@ -489,6 +541,12 @@ bool FileLoader::finalizeResult() {
 						: ("partial:" + _data)),
 					_cacheTag));
 		}
+	}
+	if (_locationType == UnknownFileLocation
+		&& _imageData.isNull()
+		&& !_data.isEmpty()) {
+		decodeImage();
+		return true;
 	}
 	const auto session = _session;
 	_updates.fire_done();
