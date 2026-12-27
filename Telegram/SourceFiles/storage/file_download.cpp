@@ -289,6 +289,7 @@ void FileLoader::start() {
 	if (_finished || tryLoadLocal()) {
 		return;
 	} else if (_fromCloud == LoadFromLocalOnly) {
+		notifyAboutProgress(); // Cancelling is silent, show the download icon.
 		cancel();
 		return;
 	}

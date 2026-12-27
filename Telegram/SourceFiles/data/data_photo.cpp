@@ -385,6 +385,7 @@ void PhotoData::load(
 			_owner->photoLoadProgress(this);
 		}
 	};
+	const auto wasLoading = loading();
 	Data::LoadCloudFile(
 		&session(),
 		_images[valid],
@@ -398,7 +399,8 @@ void PhotoData::load(
 		progress,
 		_images[existing].progressivePartSize);
 
-	if (size == PhotoSize::Large) {
+	// Painting calls this each time, notifying always would repaint forever.
+	if (size == PhotoSize::Large && loading() != wasLoading) {
 		_owner->notifyPhotoLayoutChanged(this);
 	}
 }
