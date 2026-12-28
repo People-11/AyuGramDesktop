@@ -1466,8 +1466,8 @@ void Pip::paint(not_null<Renderer*> renderer) const {
 		.useTransparency = _panel.useTransparency(),
 	};
 	if (canUseVideoFrame()) {
-		renderer->paintTransformedVideoFrame(geometry);
 		_instance->markFrameShown();
+		renderer->paintTransformedVideoFrame(geometry);
 	} else {
 		const auto content = staticContent();
 		if (_preparedCoverState == ThumbState::Cover) {

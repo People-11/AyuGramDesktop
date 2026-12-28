@@ -191,6 +191,13 @@ enum class FrameFormat {
 struct FrameChannel {
 	const void *data = nullptr;
 	int stride = 0;
+
+	// Not a copy, valid while the frame is the one shown.
+	[[nodiscard]] QByteArray view(int height) const {
+		return QByteArray::fromRawData(
+			static_cast<const char*>(data),
+			stride * height);
+	}
 };
 
 struct FrameYUV {

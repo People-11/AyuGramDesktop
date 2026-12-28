@@ -1222,8 +1222,7 @@ void OverlayWidget::RendererRhi::paintTransformedVideoFrame(
 			_lumaSize = yuv->size;
 		}
 		auto yDesc = QRhiTextureSubresourceUploadDescription(
-			yuv->y.data,
-			yuv->y.stride * yuv->size.height());
+			yuv->y.view(yuv->size.height()));
 		yDesc.setDataStride(yuv->y.stride);
 		_rub->uploadTexture(
 			_yTexture,
@@ -1244,8 +1243,7 @@ void OverlayWidget::RendererRhi::paintTransformedVideoFrame(
 				_chromaSize = yuv->chromaSize;
 			}
 			auto uvDesc = QRhiTextureSubresourceUploadDescription(
-				yuv->u.data,
-				yuv->u.stride * yuv->chromaSize.height());
+				yuv->u.view(yuv->chromaSize.height()));
 			uvDesc.setDataStride(yuv->u.stride);
 			_rub->uploadTexture(
 				_uvTexture,
@@ -1273,16 +1271,14 @@ void OverlayWidget::RendererRhi::paintTransformedVideoFrame(
 				_chromaSize = yuv->chromaSize;
 			}
 			auto uDesc = QRhiTextureSubresourceUploadDescription(
-				yuv->u.data,
-				yuv->u.stride * yuv->chromaSize.height());
+				yuv->u.view(yuv->chromaSize.height()));
 			uDesc.setDataStride(yuv->u.stride);
 			_rub->uploadTexture(
 				_uTexture,
 				QRhiTextureUploadDescription(
 					QRhiTextureUploadEntry(0, 0, uDesc)));
 			auto vDesc = QRhiTextureSubresourceUploadDescription(
-				yuv->v.data,
-				yuv->v.stride * yuv->chromaSize.height());
+				yuv->v.view(yuv->chromaSize.height()));
 			vDesc.setDataStride(yuv->v.stride);
 			_rub->uploadTexture(
 				_vTexture,

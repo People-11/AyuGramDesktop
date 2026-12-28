@@ -6843,12 +6843,14 @@ void OverlayWidget::paint(not_null<Renderer*> renderer) {
 	renderer->paintBackground();
 	if (contentShown()) {
 		if (videoShown()) {
-			renderer->paintTransformedVideoFrame(contentGeometry());
-			if (_streamed->instance.player().ready()) {
+			// Marking releases the previous frame, never the one we paint.
+			const auto ready = _streamed->instance.player().ready();
+			if (ready) {
 				_streamed->instance.markFrameShown();
-				if (_stories) {
-					_stories->ready();
-				}
+			}
+			renderer->paintTransformedVideoFrame(contentGeometry());
+			if (ready && _stories) {
+				_stories->ready();
 			}
 		} else {
 			validatePhotoCurrentImage();
