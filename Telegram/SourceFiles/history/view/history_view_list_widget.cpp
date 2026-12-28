@@ -125,6 +125,7 @@ constexpr auto kPreloadedScreensCount = 4;
 constexpr auto kPreloadIfLessThanScreens = 2;
 constexpr auto kPreloadedScreensCountFull
 	= kPreloadedScreensCount + 1 + kPreloadedScreensCount;
+constexpr auto kJumpFromScreens = 3; // a fast entry hides the content switch
 constexpr auto kClearUserpicsAfter = 50;
 constexpr auto kScrollDateHideOnDayCrossingTimeout = crl::time(3000);
 constexpr auto kSendingLandingArmTimeout = crl::time(1000);
@@ -1288,9 +1289,14 @@ void ListWidget::scrollTo(
 		_delegate->listScrollTo(scrollTop);
 		return;
 	}
-	const auto transition = (type == AnimatedScroll::Full)
-		? anim::sineInOut
-		: anim::easeOutCubic;
+	const auto screen = std::max(_visibleBottom - _visibleTop, 1);
+	const auto usual = crl::time(st::slideDuration);
+	const auto length = duration
+		? duration
+		: std::clamp(
+			usual * std::abs(delta) / screen,
+			usual * 3 / 2, // a shorter one seems to stop abruptly
+			usual * 2);
 	const auto consumed = [=] {
 		return Tgw::ListScroll::Consumed(this);
 	};
@@ -1306,8 +1312,8 @@ void ListWidget::scrollTo(
 			[=] { scrollToAnimationCallback(FullMsgId(), 0); },
 			-delta,
 			0,
-			duration ? duration : st::slideDuration,
-			transition);
+			length,
+			anim::easeOutCubic);
 		return;
 	}
 	const auto index = findNearestItem(attachPosition);
@@ -1336,8 +1342,8 @@ void ListWidget::scrollTo(
 		[=] { scrollToAnimationCallback(attachToId, relativeFinish); },
 		relativeStart,
 		relativeFinish,
-		duration ? duration : st::slideDuration,
-		transition);
+		length,
+		anim::easeOutCubic);
 }
 
 bool ListWidget::animatedScrolling() const {
@@ -1387,6 +1393,13 @@ void ListWidget::scrollToCurrentVoiceMessage(
 void ListWidget::scrollToAnimationCallback(
 		FullMsgId attachToId,
 		int relativeTo) {
+	const auto guard = gsl::finally([&] {
+		if (!_scrollToAnimation.animating()) {
+			// Preloading and marking as read were waiting for the end.
+			_applyUpdatedScrollState.call();
+			update();
+		}
+	});
 	const auto apply = [=](int top) {
 		_delegate->listScrollTo(top);
 	};
@@ -1511,7 +1524,8 @@ void ListWidget::showAtPosition(
 			if ((targetAbove || targetBelow)
 				&& (params.animated != anim::type::instant)) {
 				if (const auto to = scrollTopForPosition(position)) {
-					const auto screen = _visibleBottom - _visibleTop;
+					const auto screen = kJumpFromScreens
+						* (_visibleBottom - _visibleTop);
 					_delegate->listScrollTo(targetAbove
 						? (*to + screen)
 						: (*to - screen));
@@ -1609,17 +1623,15 @@ void ListWidget::computeScrollTo(
 		std::min(to, height() - currentScrollHeight),
 		0);
 	const auto fullDelta = (wanted - currentScrollTop);
-	const auto limit = currentScrollHeight;
-	const auto scrollDelta = std::clamp(fullDelta, -limit, limit);
 	const auto type = (animated == anim::type::instant)
 		? AnimatedScroll::None
-		: (std::abs(fullDelta) > limit)
+		: (std::abs(fullDelta) >= currentScrollHeight)
 		? AnimatedScroll::Part
 		: AnimatedScroll::Full;
 	scrollTo(
 		wanted,
 		position,
-		scrollDelta,
+		fullDelta,
 		type,
 		std::move(placement),
 		duration);
@@ -2636,7 +2648,8 @@ void ListWidget::checkMoveToOtherViewer() {
 		|| visibleHeight <= 0
 		|| _items.empty()
 		|| _aroundIndex < 0
-		|| _scrollTopState.item) {
+		|| _scrollTopState.item
+		|| (_scrollToAnimation.animating() && !_sendingLanding.active)) {
 		return;
 	}
 
@@ -3708,6 +3721,7 @@ void ListWidget::paintEvent(QPaintEvent *e) {
 				: (_visibleBottom > top && _visibleTop < top + height);
 		};
 		const auto markShown = (_context != Context::ChatPreview)
+			&& !_scrollToAnimation.animating()
 			&& (isSponsored
 				? view->markSponsoredViewed(_visibleBottom - top)
 				: withReaction

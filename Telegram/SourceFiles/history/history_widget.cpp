@@ -2068,15 +2068,12 @@ void HistoryWidget::animatedScrollToY(
 	const auto itemId = attachTo->fullId();
 	const auto consumed = Tgw::ListScroll::Consumed(this);
 	auto maxAnimatedDelta = _scroll->height();
-	auto transition = anim::sineInOut;
 	if (scrollTo > scrollTop + maxAnimatedDelta) {
 		scrollTop = scrollTo - maxAnimatedDelta;
 		synteticScrollToY(scrollTop);
-		transition = anim::easeOutCubic;
 	} else if (scrollTo + maxAnimatedDelta < scrollTop) {
 		scrollTop = scrollTo + maxAnimatedDelta;
 		synteticScrollToY(scrollTop);
-		transition = anim::easeOutCubic;
 	} else {
 		// In local showHistory() we forget current scroll state,
 		// so we need to restore it synchronously, otherwise we may
@@ -2097,8 +2094,8 @@ void HistoryWidget::animatedScrollToY(
 		[=] { scrollToAnimationCallback(itemId, relativeTo); },
 		relativeFrom,
 		relativeTo,
-		st::slideDuration,
-		anim::sineInOut);
+		st::slideDuration * 3 / 2,
+		anim::easeOutCubic);
 }
 
 void HistoryWidget::scrollToAnimationCallback(
