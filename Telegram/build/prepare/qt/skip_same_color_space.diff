@@ -1,0 +1,18 @@
+Subject: [PATCH] skip color conversion between equal color spaces
+
+The lcms2 patch of desktop-app/patches compares the profiles byte by byte, so
+photos with an sRGB profile were converted to sRGB with a new transform each.
+
+diff --git a/src/gui/image/qimage.cpp b/src/gui/image/qimage.cpp
+index 0bd971c..4ff567a 100644
+--- a/src/gui/image/qimage.cpp
++++ b/src/gui/image/qimage.cpp
+@@ -5159,7 +5159,7 @@ static cmsUInt32Number toLcmsFormat(QImage::Format fmt)
+ */
+ void QImage::convertToColorSpace(const QColorSpace &colorSpace)
+ {
+-    if (!d)
++    if (!d || d->colorSpace == colorSpace)
+         return;
+ #if QT_CONFIG(lcms2)
+     auto lcmsSuccess = false;
