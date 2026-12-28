@@ -79,6 +79,33 @@ index 320d22d..8bfe707 100644
  	std::vector<ActiveBasicPointer> _active;
  	std::vector<ActiveBasicPointer> _starting;
  	rpl::lifetime _lifetime;
+diff --git a/ui/platform/win/ui_windows_direct_manipulation.cpp b/ui/platform/win/ui_windows_direct_manipulation.cpp
+index f00f9ef..88c10c9 100644
+--- a/ui/platform/win/ui_windows_direct_manipulation.cpp
++++ b/ui/platform/win/ui_windows_direct_manipulation.cpp
+@@ -578,6 +578,13 @@ void ActivateDirectManipulation(not_null<RpWidget*> window) {
+ 			const auto scale = dpi ? (96. / dpi) : 1.;
+ 			const auto delta = QPointF(event.delta) * scale;
+ 			const auto inverted = true;
++
++			// WHY: this runs from the animation tick right before a frame is
++			// painted, and a queued event would move the content only after
++			// that paint, so frames showed 0, 1 or 2 steps of the motion.
++			const auto synchronous
++				= QWindowSystemInterfacePrivate::synchronousWindowSystemEvents;
++			QWindowSystemInterface::setSynchronousWindowSystemEvents(true);
+ 			QWindowSystemInterface::handleWheelEvent(
+ 				windowHandle,
+ 				QWindowSystemInterfacePrivate::eventTime.elapsed(),
+@@ -592,6 +599,8 @@ void ActivateDirectManipulation(not_null<RpWidget*> window) {
+ 				phase,
+ 				Qt::MouseEventSynthesizedBySystem,
+ 				inverted);
++			QWindowSystemInterface::setSynchronousWindowSystemEvents(
++				synchronous);
+ 		};
+ 		switch (event.type) {
+ 		case Type::ScrollStart: send(Qt::ScrollBegin); break;
 diff --git a/ui/rp_widget.cpp b/ui/rp_widget.cpp
 index 485dce3..d7b5718 100644
 --- a/ui/rp_widget.cpp
