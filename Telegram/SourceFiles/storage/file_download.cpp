@@ -23,9 +23,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/file_download_web.h"
 #include "storage/storage_account.h"
 
+#include <QtCore/QBuffer>
+#include <QtGui/QImageReader>
+
 namespace {
 
 constexpr auto kPartialPrefixSize = 8;
+constexpr auto kPartialImageMinSide = 320;
 
 [[nodiscard]] QByteArray OwningBytes(const QByteArray &data) {
 	// QByteArray::fromRawData() makes an array whose bytes live outside its
@@ -102,14 +106,36 @@ void FromMemoryLoader::startLoading() {
 	finishWithBytes(_data);
 }
 
+// WHY: the first part of a progressive photo is only used as a thumbnail,
+// but it has the dimensions of the whole photo, so decoding it in full
+// takes megabytes and most of the CPU time while scrolling an album.
+[[nodiscard]] QImage ReadPartialPhoto(QByteArray content) {
+	auto buffer = QBuffer(&content);
+	auto reader = QImageReader(&buffer, "jpeg");
+	reader.setAutoTransform(true);
+	const auto size = reader.size();
+	const auto half = QSize(size.width() / 2, size.height() / 2);
+	if (std::min(half.width(), half.height()) < kPartialImageMinSide) {
+		return QImage();
+	}
+	reader.setScaledSize(half);
+	reader.setQuality(0); // Skips the smooth rescaling of odd sizes.
+	return reader.read();
+}
+
 [[nodiscard]] Images::ReadResult ReadLoadedImage(
 		const QByteArray &data,
-		int64 loadSize) {
-	return Images::Read({
-		.content = (loadSize > 0 && loadSize < data.size())
-			? QByteArray::fromRawData(data.data(), loadSize)
-			: data,
-	});
+		int64 loadSize,
+		int64 fullSize) {
+	const auto content = (loadSize > 0 && loadSize < data.size())
+		? QByteArray::fromRawData(data.data(), loadSize)
+		: data;
+	if (loadSize < fullSize) {
+		if (auto image = ReadPartialPhoto(content); !image.isNull()) {
+			return { .image = std::move(image), .format = "jpeg" };
+		}
+	}
+	return Images::Read({ .content = content });
 }
 
 } // namespace
@@ -186,9 +212,10 @@ void FileLoader::decodeImage() {
 		=,
 		guard = _imageDecoding.make_guard(),
 		data = _data,
-		loadSize = _loadSize
+		loadSize = _loadSize,
+		fullSize = _fullSize
 	]() mutable {
-		auto read = ReadLoadedImage(data, loadSize);
+		auto read = ReadLoadedImage(data, loadSize, fullSize);
 		crl::on_main(std::move(guard), [
 			=,
 			image = std::move(read.image),
@@ -211,7 +238,7 @@ void FileLoader::finishImageDecoding() {
 }
 
 void FileLoader::readImage() const {
-	auto read = ReadLoadedImage(_data, _loadSize);
+	auto read = ReadLoadedImage(_data, _loadSize, _fullSize);
 	if (!read.image.isNull()) {
 		_imageData = std::move(read.image);
 		_imageFormat = read.format;
@@ -316,6 +343,7 @@ bool FileLoader::checkForOpen() {
 void FileLoader::loadLocal(const Storage::Cache::Key &key) {
 	const auto readImage = (_locationType != AudioFileLocation);
 	const auto loadSize = _loadSize;
+	const auto fullSize = _fullSize;
 	auto done = [=, guard = _localLoading.make_guard()](
 			QByteArray &&value,
 			QImage &&image,
@@ -326,7 +354,7 @@ void FileLoader::loadLocal(const Storage::Cache::Key &key) {
 			image = std::move(image),
 			format = std::move(format)
 		]() mutable {
-			if (value.startsWith("partial:") && _loadSize != loadSize) {
+			if (_loadSize != loadSize) {
 				image = QImage(); // A larger size was requested meanwhile.
 			}
 			localLoaded(
@@ -345,12 +373,13 @@ void FileLoader::loadLocal(const Storage::Cache::Key &key) {
 				value = std::move(value),
 				done = std::move(callback)
 			]() mutable {
-				auto read = partial
+				auto read = (partial || loadSize < fullSize)
 					? ReadLoadedImage(
 						QByteArray::fromRawData(
 							value.constData() + skip,
 							value.size() - skip),
-						loadSize)
+						loadSize,
+						fullSize)
 					: Images::Read({ .content = value });
 				if (!read.image.isNull()) {
 					done(
