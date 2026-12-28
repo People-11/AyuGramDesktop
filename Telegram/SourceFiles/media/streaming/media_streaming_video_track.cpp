@@ -18,7 +18,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_native_frame_mac.h"
 
 #include <CoreVideo/CoreVideo.h>
-#endif // Q_OS_MACOS
+#elif defined Q_OS_WIN // Q_OS_MACOS
+#include "media/streaming/media_streaming_native_frame_win.h"
+#endif // Q_OS_MACOS || Q_OS_WIN
 
 namespace Media {
 namespace Streaming {
@@ -92,6 +94,14 @@ using ::Media::ValidFrameSize;
 
 	return result;
 }
+
+#ifdef Q_OS_WIN
+[[nodiscard]] QImage ConvertNativeFrameToARGB32(const NativeFrame &frame) {
+	return ReadNativeFrame(frame, [](const FrameYUV &yuv) {
+		return ConvertToARGB32(FrameFormat::NV12, yuv);
+	});
+}
+#endif // Q_OS_WIN
 
 } // namespace
 
@@ -477,7 +487,9 @@ void VideoTrackObject::rasterizeFrame(not_null<Frame*> frame) {
 
 	fillRequests(frame);
 	frame->format = FrameFormat::None;
-	frame->nativeFrame = NativeFrame();
+	frame->nativeFrame = NativeFrame{
+		.texture = std::move(frame->nativeFrame.texture),
+	};
 	if (frame->decoded->hw_frames_ctx) {
 #ifdef Q_OS_MACOS
 		const auto hwFormat = frame->decoded->format;
@@ -512,7 +524,22 @@ void VideoTrackObject::rasterizeFrame(not_null<Frame*> frame) {
 				}
 				return;
 		}
-#endif // Q_OS_MACOS
+#elif defined Q_OS_WIN // Q_OS_MACOS
+		if (!requireARGB32()
+			&& CopyToNativeFrame(frame->decoded.get(), frame->nativeFrame)) {
+			// The decoder has a limited count of surfaces, return this one.
+			FFmpeg::ClearFrameMemory(frame->decoded.get());
+			frame->alpha = false;
+			frame->format = FrameFormat::NativeTexture;
+			if (!frame->original.isNull()) {
+				frame->original = QImage();
+				for (auto &[_, prepared] : frame->prepared) {
+					prepared.image = QImage();
+				}
+			}
+			return;
+		}
+#endif // Q_OS_MACOS || Q_OS_WIN
 		if (!frame->transferred) {
 			frame->transferred = FFmpeg::MakeFramePointer();
 		}
@@ -1334,10 +1361,10 @@ QImage VideoTrack::frameImage(
 		if (frame->format == FrameFormat::YUV420
 			|| frame->format == FrameFormat::NV12) {
 			frame->original = ConvertToARGB32(frame->format, frame->yuv);
-#ifdef Q_OS_MACOS
+#if defined Q_OS_MACOS || defined Q_OS_WIN
 		} else if (frame->format == FrameFormat::NativeTexture) {
 			frame->original = ConvertNativeFrameToARGB32(frame->nativeFrame);
-#endif // Q_OS_MACOS
+#endif // Q_OS_MACOS || Q_OS_WIN
 		}
 	}
 	if (GoodForRequest(
@@ -1380,10 +1407,10 @@ QImage VideoTrack::currentFrameImage() {
 		if (frame->format == FrameFormat::YUV420
 			|| frame->format == FrameFormat::NV12) {
 			frame->original = ConvertToARGB32(frame->format, frame->yuv);
-#ifdef Q_OS_MACOS
+#if defined Q_OS_MACOS || defined Q_OS_WIN
 		} else if (frame->format == FrameFormat::NativeTexture) {
 			frame->original = ConvertNativeFrameToARGB32(frame->nativeFrame);
-#endif // Q_OS_MACOS
+#endif // Q_OS_MACOS || Q_OS_WIN
 		}
 	}
 	return frame->original;

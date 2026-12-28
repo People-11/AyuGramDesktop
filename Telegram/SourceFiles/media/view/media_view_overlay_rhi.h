@@ -12,7 +12,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rhi/rhi_renderer.h"
 #ifdef Q_OS_MACOS
 #include "media/view/media_view_metal_texture.h"
-#endif
+#elif defined Q_OS_WIN // Q_OS_MACOS
+#include "media/view/media_view_d3d11_texture.h"
+#endif // Q_OS_MACOS || Q_OS_WIN
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0) && !defined DESKTOP_APP_DISABLE_PRIVATE_QT_API
 
@@ -215,7 +217,9 @@ private:
 
 #ifdef Q_OS_MACOS
 	MetalTextureCache _metalTextureCache;
-#endif
+#elif defined Q_OS_WIN // Q_OS_MACOS
+	D3D11TextureCache _d3d11TextureCache;
+#endif // Q_OS_MACOS || Q_OS_WIN
 
 	VideoStream *_pendingVideoStream = nullptr;
 	bool _initialized = false;

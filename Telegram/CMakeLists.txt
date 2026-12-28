@@ -1974,6 +1974,8 @@ PRIVATE
     media/streaming/media_streaming_video_track.cpp
     media/streaming/media_streaming_video_track.h
     media/streaming/media_streaming_native_frame_mac.h
+    media/streaming/media_streaming_native_frame_win.cpp
+    media/streaming/media_streaming_native_frame_win.h
     media/media_video_frames.cpp
     media/media_video_frames.h
     media/view/media_view_group_thumbs.cpp
@@ -1988,6 +1990,8 @@ PRIVATE
     media/view/media_view_overlay_restart.cpp
     media/view/media_view_overlay_rhi.cpp
     media/view/media_view_overlay_rhi.h
+    media/view/media_view_d3d11_texture.cpp
+    media/view/media_view_d3d11_texture.h
     media/view/media_view_metal_texture.h
     media/view/media_view_overlay_renderer.h
     media/view/media_view_overlay_protection.cpp

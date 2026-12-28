@@ -208,10 +208,13 @@ struct FrameYUV {
 	FrameChannel v;
 };
 
+struct NativeTexture;
+
 struct NativeFrame {
 	void *pixelBuffer = nullptr;
 	QSize size;
 	QSize chromaSize;
+	std::shared_ptr<NativeTexture> texture;
 };
 
 struct FrameWithInfo {

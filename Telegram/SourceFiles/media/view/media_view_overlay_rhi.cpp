@@ -134,6 +134,9 @@ void OverlayWidget::RendererRhi::initialize(
 	_rhi = rhi;
 	_rt = rt;
 	_cb = cb;
+#ifdef Q_OS_WIN
+	_d3d11TextureCache.attach(rhi);
+#endif // Q_OS_WIN
 
 	_vertexBuffer = rhi->newBuffer(
 		QRhiBuffer::Dynamic,
@@ -737,7 +740,9 @@ void OverlayWidget::RendererRhi::releaseResources() {
 	_streamedIndex = 0;
 #ifdef Q_OS_MACOS
 	_metalTextureCache.flush();
-#endif // Q_OS_MACOS
+#elif defined Q_OS_WIN // Q_OS_MACOS
+	_d3d11TextureCache.clear();
+#endif // Q_OS_MACOS || Q_OS_WIN
 
 	delete _placeholderTexture;
 	_placeholderTexture = nullptr;
@@ -1192,7 +1197,21 @@ void OverlayWidget::RendererRhi::paintTransformedVideoFrame(
 				return;
 			}
 		}
-#endif // Q_OS_MACOS
+#elif defined Q_OS_WIN // Q_OS_MACOS
+		if (nativeTexture) {
+			if (!_d3d11TextureCache.createTextures(
+					_rhi,
+					*data.nativeFrame,
+					&_yTexture,
+					&_uvTexture,
+					&_lumaSize,
+					&_chromaSize)) {
+				return;
+			}
+			_chromaNV12 = true;
+			zeroCopied = true;
+		}
+#endif // Q_OS_MACOS || Q_OS_WIN
 		if (!zeroCopied) {
 		if (_usingExternalVideoTextures) {
 			delete _yTexture;
