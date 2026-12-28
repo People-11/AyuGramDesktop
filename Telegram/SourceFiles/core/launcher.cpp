@@ -342,6 +342,9 @@ void Launcher::init() {
 
 	QApplication::setApplicationName(u"AyuGramDesktop"_q);
 
+	// Painting waits for Qt's threads while image decoding keeps them busy.
+	qputenv("QT_NO_GUI_THREADPOOL", "1");
+
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 	// fallback session management is useless for tdesktop since it doesn't have
 	// any "are you sure you want to close this window?" dialogs
