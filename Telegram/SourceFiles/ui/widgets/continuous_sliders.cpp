@@ -64,9 +64,15 @@ void ContinuousSlider::setValue(float64 value) {
 }
 
 void ContinuousSlider::setValue(float64 value, float64 receivedTill) {
-	if (_value != value || _receivedTill != receivedTill) {
-		_value = value;
-		_receivedTill = receivedTill;
+	const auto length = isHorizontal() ? width() : height();
+	const auto pixel = [&](float64 progress) {
+		return int(base::SafeRound(progress * length));
+	};
+	const auto moved = (pixel(_value) != pixel(value))
+		|| (pixel(_receivedTill) != pixel(receivedTill));
+	_value = value;
+	_receivedTill = receivedTill;
+	if (moved) {
 		update();
 	}
 }
