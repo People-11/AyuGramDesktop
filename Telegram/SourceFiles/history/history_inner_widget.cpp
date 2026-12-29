@@ -3151,10 +3151,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				: item->replyToTop();
 			const auto phrase = topicRootId
 				? tr::lng_replies_view_topic(tr::now)
-				: tr::lng_replies_view(
-					tr::now,
-					lt_count,
-					repliesCount);
+				: HistoryView::ViewRepliesText(item->history(), rootId);
 			_menu->addAction(phrase, [=] {
 				controller->showRepliesForMessage(
 					_history,

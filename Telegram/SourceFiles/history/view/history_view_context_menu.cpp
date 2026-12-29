@@ -924,10 +924,7 @@ bool AddViewRepliesAction(
 	const auto highlightId = topicRootId ? item->id : 0;
 	const auto phrase = topicRootId
 		? tr::lng_replies_view_topic(tr::now)
-		: tr::lng_replies_view(
-			tr::now,
-			lt_count,
-			repliesCount);
+		: ViewRepliesText(item->history(), rootId);
 	const auto controller = list->controller();
 	const auto history = item->history();
 	menu->addAction(phrase, crl::guard(controller, [=] {
@@ -1651,6 +1648,14 @@ void EditTagBox(
 }
 
 } // namespace
+
+QString ViewRepliesText(not_null<History*> history, MsgId rootId) {
+	const auto root = history->owner().message(history->peer, rootId);
+	const auto count = root ? root->repliesCount() : 0;
+	return (count > 0)
+		? tr::lng_replies_view(tr::now, lt_count, count)
+		: tr::ayu_ViewAllReplies(tr::now);
+}
 
 void AddPostLinkAction(
 		not_null<Ui::PopupMenu*> menu,
