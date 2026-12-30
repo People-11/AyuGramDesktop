@@ -486,6 +486,12 @@ NewsSection::NewsSection(
 		requestClose();
 	}, lifetime());
 
+	Api::NewsAvailableValue(
+		&controller->session()
+	) | rpl::filter(!rpl::mappers::_1) | rpl::on_next([=] {
+		crl::on_main(this, [=] { requestClose(); });
+	}, lifetime());
+
 	_topBar->searchCancelRequests(
 	) | rpl::on_next([=] {
 		closeSearch();

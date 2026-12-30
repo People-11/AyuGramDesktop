@@ -360,7 +360,7 @@ void BuildDrawerElements(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 			.icon = { &st::walletMenuIcon },
 		});
 	}
-	if (controller && Api::NewsAvailable(&controller->session())) {
+	if (controller && Api::NewsSupported(&controller->session())) {
 		ayu.addSettingToggle({
 			.id = u"ayu/showNewsInDrawer"_q,
 			.title = tr::lng_menu_news(),

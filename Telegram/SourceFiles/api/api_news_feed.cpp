@@ -236,7 +236,7 @@ constexpr auto kVisitBackgroundTimeout = 5 * 60 * crl::time(1000);
 
 } // namespace
 
-bool NewsAvailable(not_null<Main::Session*> session) {
+bool NewsSupported(not_null<Main::Session*> session) {
 	const auto value = session->appConfig().get<QString>(
 		u"news_feed"_q,
 		u"enabled"_q);
@@ -245,11 +245,17 @@ bool NewsAvailable(not_null<Main::Session*> session) {
 		: (value != u"disabled"_q);
 }
 
+bool NewsAvailable(not_null<Main::Session*> session) {
+	return AyuSettings::getInstance().showNewsInDrawer()
+		&& NewsSupported(session);
+}
+
 rpl::producer<bool> NewsAvailableValue(not_null<Main::Session*> session) {
 	const auto weak = base::make_weak(session);
 	return rpl::merge(
 		session->appConfig().value(),
-		Data::AmPremiumValue(session) | rpl::to_empty
+		Data::AmPremiumValue(session) | rpl::to_empty,
+		AyuSettings::getInstance().showNewsInDrawerChanges() | rpl::to_empty
 	) | rpl::take_while([=] {
 		return weak != nullptr;
 	}) | rpl::map([=] {
